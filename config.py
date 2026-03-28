@@ -103,4 +103,5 @@ AVAILABLE_ORMS = [
     "piccolo",
     "peewee",
     "sqlmodel",
+    "atomdb",
 ]

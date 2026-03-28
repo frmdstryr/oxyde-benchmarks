@@ -74,6 +74,10 @@ def get_benchmark_class(orm_name: str) -> type[Benchmark] | None:
             from sqlmodel_bench.bench import SQLModelBenchmark
 
             return SQLModelBenchmark
+        elif orm_name == "atomdb":
+            from atomdb_bench.bench import AtomDBBenchmark
+
+            return AtomDBBenchmark
         else:
             return None
     except ImportError as e:
