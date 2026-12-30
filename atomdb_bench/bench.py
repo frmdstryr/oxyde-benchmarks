@@ -4,16 +4,12 @@ import random
 from urllib.parse import urlparse
 from typing import Any
 
-import aiopg.sa
-import aiosqlite.sa
-import aiomysql.sa
-
-from atomdb.sql import SQLModelManager
+from atomdb.sql import SQLModelManager, Q, sa
 
 from common.base import Benchmark
 
 
-def _parse_mysql_url(self, db_url: str) -> dict:
+def _parse_mysql_url(db_url: str) -> dict:
     """Parse MySQL URL into connection parameters."""
     parsed = urlparse(db_url)
     return {
@@ -42,41 +38,24 @@ class AtomDBBenchmark(Benchmark):
         """Initialize connection pool."""
         from atomdb_bench import models
         self.db_url = db_url
-
-        if "sqlite" in db_url.lower():
-            self.db_type = "sqlite"
-            db_path = db_url.replace("sqlite://", "")
-            engine = await aiosqlite.sa.create_engine(db_path)
-            # await self.sqlite_conn.execute("PRAGMA foreign_keys=ON")
-        elif "mysql" in db_url.lower():
-            self.db_type = "mysql"
-            params = _parse_mysql_url(db_url)
-            engine = await aiomysql.sa.create_engine(
-                host=params["host"],
-                port=params["port"],
-                user=params["user"],
-                password=params["password"],
-                db=params["db"],
-                minsize=5,
-                maxsize=20,
-            )
-        else:
-            self.db_type = "postgres"
-            engine = await aiopg.sa.create_engine(
-                db_url,
-                minsize=5,
-                maxsize=20,
-            )
-
+        if db_url.startswith("sqlite://"):
+            db_url = db_url.replace("sqlite://", "sqlite+aiosqlite://")
         mgr = SQLModelManager.instance()
+        engine = mgr.create_engine(db_url)
         mgr.database = engine
         mgr.create_tables()
+
+        async with engine.begin() as conn:
+            metadata = sa.MetaData()
+            await conn.run_sync(metadata.reflect)
+            await conn.run_sync(metadata.drop_all)
+            await conn.run_sync(mgr.metadata.create_all)
 
     async def teardown(self) -> None:
         """Close database connections."""
         mgr = SQLModelManager.instance()
         if engine := mgr.database:
-            engine.close()
+            await engine.dispose()
             mgr.database = None
 
     async def clean_data(self) -> None:
@@ -167,7 +146,7 @@ class AtomDBBenchmark(Benchmark):
         from atomdb_bench.models import User
 
         return await User.objects.filter(
-            (dict(age__gte=18, is_active=True), dict(name__startswith="A"))
+            Q(age__gte=18, is_active=True) | Q(name__startswith="A")
         )
 
     async def filter_in(self, ids: list[int]) -> list:

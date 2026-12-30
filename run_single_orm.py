@@ -3,6 +3,7 @@ import asyncio
 import json
 import sys
 import random
+import traceback
 
 # Parse arguments
 if len(sys.argv) < 4:
@@ -195,7 +196,7 @@ async def main():
                 )
 
             except Exception as e:
-                results[test_name] = {"error": str(e)}
+                results[test_name] = {"error": traceback.format_exc()}
                 try:
                     await bench.teardown()
                 except Exception:
@@ -208,7 +209,7 @@ async def main():
             pass
 
     except Exception as e:
-        results["_setup_error"] = str(e)
+        results["_setup_error"] = traceback.format_exc()
 
     # Output results as JSON
     output = {

@@ -257,7 +257,9 @@ def run(
 
     # Determine database(s) to test
     if db_url:
-        db_configs = [("postgres" if "postgres" in db_url else "sqlite", db_url)]
+        db_types = ("postgres", "mysql", "sqlite")
+        db_type = next((it for it in db_types if it in db_url), db.lower())
+        db_configs = [(db_type, db_url)]
     elif db.lower() == "all":
         # Run all databases sequentially
         db_configs = [
