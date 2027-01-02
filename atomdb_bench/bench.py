@@ -4,7 +4,13 @@ import random
 from urllib.parse import urlparse
 from typing import Any
 
-from atomdb.sql import SQLModelManager, Q, sa
+from atomdb.sql import SQLModelManager, sa
+
+try:
+    # Q was added on atomdb's improve-speed branch; master lacks it
+    from atomdb.sql import Q
+except ImportError:
+    Q = None
 
 from common.base import Benchmark
 
@@ -38,18 +44,17 @@ class AtomDBBenchmark(Benchmark):
         """Initialize connection pool."""
         from atomdb_bench import models
         self.db_url = db_url
+        # Use async drivers
         if db_url.startswith("sqlite://"):
             db_url = db_url.replace("sqlite://", "sqlite+aiosqlite://")
+        elif db_url.startswith("postgresql://"):
+            db_url = db_url.replace("postgresql://", "postgresql+asyncpg://")
+        elif db_url.startswith("mysql://"):
+            db_url = db_url.replace("mysql://", "mysql+asyncmy://")
         mgr = SQLModelManager.instance()
-        engine = mgr.create_engine(db_url)
+        engine = mgr.create_engine(db_url, pool_size=5, max_overflow=15)
         mgr.database = engine
         mgr.create_tables()
-
-        async with engine.begin() as conn:
-            metadata = sa.MetaData()
-            await conn.run_sync(metadata.reflect)
-            await conn.run_sync(metadata.drop_all)
-            await conn.run_sync(mgr.metadata.create_all)
 
     async def teardown(self) -> None:
         """Close database connections."""
@@ -145,6 +150,8 @@ class AtomDBBenchmark(Benchmark):
         """Complex filter: (age >= 18 AND is_active) OR name LIKE 'A%'."""
         from atomdb_bench.models import User
 
+        if Q is None:
+            raise NotImplementedError("Q not available in this atomdb build")
         return await User.objects.filter(
             Q(age__gte=18, is_active=True) | Q(name__startswith="A")
         )
@@ -212,7 +219,7 @@ class AtomDBBenchmark(Benchmark):
         """Load Users -> Posts -> Tags."""
         from atomdb_bench.models import User
 
-        return await User.objects.prefetch_related("posts__tag")
+        return await User.objects.prefetch_related("posts__tags")
 
     async def concurrent_select(self, concurrency: int) -> list:
         """Run multiple SELECT queries concurrently."""

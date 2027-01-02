@@ -24,7 +24,7 @@ class Post(SQLModel):
     content = Str()
     views = Int()
     created_at = Typed(datetime, factory=datetime.now)
-    tags = Relation(lambda: PostTag)
+    tags = Relation(lambda: Tag, through=lambda: PostTag)
 
     class Meta:
         db_table = "posts"
